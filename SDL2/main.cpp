@@ -393,6 +393,7 @@ static volatile int      g_widthScaleStep = 0;   // Android portrait width: 1x..
 static volatile int      g_aspectMode = 0;        // 0=Original, 1=16:9, 2=2.00:1, 3=2.20:1, 4=2.35:1, 5=2.40:1, 6=2.55:1
 static volatile int      g_controlMode = 0;       // 0=width, 1=aspect, 2=smoothing
 static volatile bool     g_smoothScale = true;     // Optional bilinear horizontal resampling
+static volatile int       g_sharpness = 0;          // 0=off, 1=low, 2=medium horizontal unsharp mask
 static volatile int      g_cropOffsetStep = 0;      // Cinematic crop offset (-10..10)
 static volatile uint32_t g_framesDecoded = 0;
 
@@ -554,6 +555,26 @@ static void decodeTile(TileJob* j)
                         d[x]=((uint32_t)rr<<rs)|((uint32_t)gg<<gs)|((uint32_t)bl<<bs)|am;
                     }
                 }           // smooth horizontal scaling, no enhancement filter
+            }
+            // Optional mild horizontal unsharp mask. This restores some perceived edge definition
+            // after scaling; it does not recreate detail lost in a low-resolution source.
+            if (g_sharpness > 0 && dw > 2)
+            {
+                const int strength = (g_sharpness == 1) ? 1 : 2; // 1=low, 2=medium
+                for (int x = 1; x < dw - 1; ++x)
+                {
+                    uint32_t cpx = d[x], lpx = d[x - 1], rpx = d[x + 1];
+                    int cr = (cpx >> rs) & 255, cg = (cpx >> gs) & 255, cb = (cpx >> bs) & 255;
+                    int lr = (lpx >> rs) & 255, lg = (lpx >> gs) & 255, lb = (lpx >> bs) & 255;
+                    int rr = (rpx >> rs) & 255, rg = (rpx >> gs) & 255, rb = (rpx >> bs) & 255;
+                    int nr = cr + ((2 * cr - lr - rr) * strength) / 4;
+                    int ng = cg + ((2 * cg - lg - rg) * strength) / 4;
+                    int nb = cb + ((2 * cb - lb - rb) * strength) / 4;
+                    if (nr < 0) nr = 0; else if (nr > 255) nr = 255;
+                    if (ng < 0) ng = 0; else if (ng > 255) ng = 255;
+                    if (nb < 0) nb = 0; else if (nb > 255) nb = 255;
+                    d[x] = ((uint32_t)nr << rs) | ((uint32_t)ng << gs) | ((uint32_t)nb << bs) | am;
+                }
             }
             prevSy = sy; prevRow = d;
         }
@@ -919,7 +940,7 @@ static void drawTinyText(const char* s, int x, int y, int scale, uint8_t r=255, 
 static void drawFrameMenu()
 {
     if (!g_frameMenuVisible) return;
-    SDL_Rect panel = { 500, 170, 920, 700 };
+    SDL_Rect panel = { 500, 150, 920, 790 };
     SDL_SetRenderDrawColor(renderer, 5, 12, 28, 235);
     SDL_RenderFillRect(renderer, &panel);
     SDL_SetRenderDrawColor(renderer, 80, 180, 255, 255);
@@ -928,12 +949,12 @@ static void drawFrameMenu()
     drawTinyText("UP DOWN SELECT ROW", 560, 270, 3);
     drawTinyText("LEFT RIGHT CHANGE", 560, 300, 3);
     drawTinyText("SQUARE CLOSE", 560, 330, 3);
-    const char* labels[4] = { "WIDTH", "ASPECT", "SMOOTH", "CROP" };
+    const char* labels[5] = { "WIDTH", "ASPECT", "SMOOTH", "SHARP", "CROP" };
     static const char* widths[7] = { "1.0", "1.25", "1.5", "1.75", "2.0", "2.5", "3.0" };
     static const char* aspects[7] = { "ORIGINAL", "16:9", "2.00:1", "2.20:1", "2.35:1", "2.40:1", "2.55:1" };
-    for (int i=0; i<4; ++i)
+    for (int i=0; i<5; ++i)
     {
-        SDL_Rect row = { 540, 390 + i*105, 840, 82 };
+        SDL_Rect row = { 540, 365 + i*100, 840, 78 };
         if (i == g_frameMenuRow)
         {
             SDL_SetRenderDrawColor(renderer, 25, 80, 130, 255);
@@ -942,30 +963,31 @@ static void drawFrameMenu()
         }
         else SDL_SetRenderDrawColor(renderer, 75, 90, 110, 255);
         SDL_RenderDrawRect(renderer, &row);
-        drawTinyText(labels[i], 570, 414 + i*105, 5, i == g_frameMenuRow ? 255 : 190, 255, 255);
-        if (i == 0) drawDigits(widths[(int)g_widthScaleStep], 1080, 414 + i*105, 0.65f);
+        drawTinyText(labels[i], 570, 387 + i*100, 5, i == g_frameMenuRow ? 255 : 190, 255, 255);
+        if (i == 0) drawDigits(widths[(int)g_widthScaleStep], 1080, 387 + i*100, 0.65f);
         else if (i == 1)
         {
-            if (g_aspectMode == 0) drawTinyText("ORIGINAL", 1080, 414 + i*105, 4);
-            else drawDigits(aspects[(int)g_aspectMode], 1080, 414 + i*105, 0.65f);
+            if (g_aspectMode == 0) drawTinyText("ORIGINAL", 1080, 387 + i*100, 4);
+            else drawDigits(aspects[(int)g_aspectMode], 1080, 387 + i*100, 0.65f);
         }
-        else if (i == 2) drawTinyText(g_smoothScale ? "ON" : "OFF", 1080, 414 + i*105, 5);
+        else if (i == 2) drawTinyText(g_smoothScale ? "ON" : "OFF", 1080, 387 + i*100, 5);
+        else if (i == 3) drawTinyText(g_sharpness == 0 ? "OFF" : (g_sharpness == 1 ? "LOW" : "MED"), 1080, 387 + i*100, 5);
         else
         {
             int crop = (int)g_cropOffsetStep;
             if (crop < 0)
             {
                 SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
-                SDL_Rect minus = { 1080, 434 + i*105, 16, 3 };
+                SDL_Rect minus = { 1080, 407 + i*100, 16, 3 };
                 SDL_RenderFillRect(renderer, &minus);
                 crop = -crop;
                 char value[8]; snprintf(value, sizeof(value), "%d", crop);
-                drawDigits(value, 1105, 414 + i*105, 0.65f);
+                drawDigits(value, 1105, 387 + i*100, 0.65f);
             }
             else
             {
                 char value[8]; snprintf(value, sizeof(value), "%d", crop);
-                drawDigits(value, 1080, 414 + i*105, 0.65f);
+                drawDigits(value, 1080, 387 + i*100, 0.65f);
             }
         }
     }
@@ -1169,8 +1191,8 @@ int main(int argc, char* args[])
             if (in.opt && g_androidMode) g_frameMenuVisible = !g_frameMenuVisible;
             if (g_androidMode && g_frameMenuVisible)
             {
-                if (in.up) g_frameMenuRow = (g_frameMenuRow + 3) % 4;
-                if (in.down) g_frameMenuRow = (g_frameMenuRow + 1) % 4;
+                if (in.up) g_frameMenuRow = (g_frameMenuRow + 4) % 5;
+                if (in.down) g_frameMenuRow = (g_frameMenuRow + 1) % 5;
                 if (in.left || in.right)
                 {
                     int delta = in.right ? 1 : -1;
@@ -1190,6 +1212,13 @@ int main(int argc, char* args[])
                         g_aspectMode = mode;
                     }
                     else if (g_frameMenuRow == 2) g_smoothScale = !g_smoothScale;
+                    else if (g_frameMenuRow == 3)
+                    {
+                        int sharp = (int)g_sharpness + delta;
+                        if (sharp < 0) sharp = 2;
+                        if (sharp > 2) sharp = 0;
+                        g_sharpness = sharp;
+                    }
                     else
                     {
                         int off = (int)g_cropOffsetStep + delta;
