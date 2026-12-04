@@ -943,14 +943,30 @@ static void drawFrameMenu()
         else SDL_SetRenderDrawColor(renderer, 75, 90, 110, 255);
         SDL_RenderDrawRect(renderer, &row);
         drawTinyText(labels[i], 570, 414 + i*105, 5, i == g_frameMenuRow ? 255 : 190, 255, 255);
-        if (i == 0) drawTinyText(widths[(int)g_widthScaleStep], 1080, 414 + i*105, 5);
-        else if (i == 1) drawTinyText(aspects[(int)g_aspectMode], 1080, 414 + i*105, 4);
+        if (i == 0) drawDigits(widths[(int)g_widthScaleStep], 1080, 414 + i*105, 0.65f);
+        else if (i == 1)
+        {
+            if (g_aspectMode == 0) drawTinyText("ORIGINAL", 1080, 414 + i*105, 4);
+            else drawDigits(aspects[(int)g_aspectMode], 1080, 414 + i*105, 0.65f);
+        }
         else if (i == 2) drawTinyText(g_smoothScale ? "ON" : "OFF", 1080, 414 + i*105, 5);
         else
         {
-            char crop[12];
-            snprintf(crop, sizeof(crop), "%d", (int)g_cropOffsetStep);
-            drawTinyText(crop, 1080, 414 + i*105, 5);
+            int crop = (int)g_cropOffsetStep;
+            if (crop < 0)
+            {
+                SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+                SDL_Rect minus = { 1080, 434 + i*105, 16, 3 };
+                SDL_RenderFillRect(renderer, &minus);
+                crop = -crop;
+                char value[8]; snprintf(value, sizeof(value), "%d", crop);
+                drawDigits(value, 1105, 414 + i*105, 0.65f);
+            }
+            else
+            {
+                char value[8]; snprintf(value, sizeof(value), "%d", crop);
+                drawDigits(value, 1080, 414 + i*105, 0.65f);
+            }
         }
     }
 }
