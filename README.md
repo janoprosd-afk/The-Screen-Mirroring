@@ -37,16 +37,19 @@ Ready-to-use files are available in the **[Releases](../../releases)** section.
 - **Aspect ratio options** — Fit the image to your screen or preserve its original aspect ratio with black bars.
 - **Experimental Android width scaling** — On the `feature/iptv-framing-controls` branch, adjust portrait mirroring width live from the PS4 controller (1.0×, 1.25×, 1.5×, 1.75×, 2.0×, 2.5× and 3.0×). This is geometric scaling only; it does not sharpen or enhance the image.
 
-### Experimental portrait-width controls
+### Experimental framing controls (v1.5)
 
-These controls are a first test step for reducing the narrow appearance of portrait screen mirroring, including IPTV/V7 Player playback. While streaming from the Android option:
+These controls are available while streaming from the Android option, including Android IPTV/V7 Player playback:
 
-- **D-pad / left stick left or right:** move one width step down or up.
-- **Square:** cycle through all seven width factors.
-- A small on-screen number briefly shows the selected factor.
-- **Triangle:** keeps its existing FPS-counter toggle; **Circle** keeps its existing return/exit behavior.
+- **Square:** cycle the selected control: width, panoramic aspect ratio, or smoothing.
+- **D-pad / left stick left or right:** change the selected control's value.
+- **D-pad / left stick up or down:** adjust the vertical position of a cinematic crop when a panoramic ratio is selected.
+- The on-screen value indicator now stays visible for 6 seconds after a change to make the selected mode easier to notice.
+- Width presets: 1.0×, 1.25×, 1.5×, 1.75×, 2.0×, 2.5× and 3.0×.
+- Aspect presets: original, 16:9, 2.00:1, 2.20:1, 2.35:1, 2.40:1 and 2.55:1.
+- **Triangle:** toggles the FPS counter; **Circle:** keeps its existing return/exit behavior.
 
-The Windows/PC mirroring mode is unchanged. This first prototype expands the mirrored image horizontally and may stretch its proportions; the wider framing presets and more detailed crop/position controls remain follow-up work after console testing.
+These are experimental Android-mode controls. Width expansion is geometric scaling, not image enhancement, and wider ratios crop the source vertically. Test on the console before relying on the framing behavior. Windows/PC mirroring is unchanged.
 - **Adaptive quality** — The PC sender adjusts JPEG quality according to network performance.
 
 ### Control Your Device Using Your PS4
