@@ -6,6 +6,7 @@ on:
     branches:
       - feature/iptv-framing-controls
       - feature/v1.5-visible-framing-controls
+      - feature/v1.6-framing-menu
 
 permissions:
   contents: read
@@ -79,7 +80,7 @@ jobs:
       - name: Upload experimental PKG
         uses: actions/upload-artifact@v4
         with:
-          name: screen-mirroring-1.5-experimental-pkg
+          name: screen-mirroring-1.6-framing-menu-pkg
           path: ${{ env.PROJECT_ROOT }}/*.pkg
           if-no-files-found: error
           retention-days: 14
