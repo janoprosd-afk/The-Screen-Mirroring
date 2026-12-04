@@ -397,8 +397,7 @@ static volatile int      g_cropOffsetStep = 0;      // Cinematic crop offset (-1
 static volatile uint32_t g_framesDecoded = 0;
 
 static int recvAll(int fd, uint8_t* buf, int n)
-{
-    int got = 0, idle = 0;
+{    int got = 0, idle = 0;
     while (got < n)
     {
         if (g_stopStream) return -2;
@@ -797,8 +796,7 @@ static bool netInit()
 
     g_tcp = socket(AF_INET, SOCK_STREAM, 0);
     if (g_tcp < 0) { TLOG("TCP socket failed: " << strerror(errno)); return false; }
-    setsockopt(g_tcp, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-    memset(&a, 0, sizeof(a));
+    setsockopt(g_tcp, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));    memset(&a, 0, sizeof(a));
     a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_ANY); a.sin_port = htons(STREAM_PORT);
     if (bind(g_tcp, (struct sockaddr*)&a, sizeof(a)) != 0) { TLOG("TCP bind failed: " << strerror(errno)); return false; }
     if (listen(g_tcp, 1) != 0) { TLOG("TCP listen failed: " << strerror(errno)); return false; }
@@ -884,6 +882,79 @@ static uint32_t g_scaleIndicatorUntil = 0;
 static bool g_scaleIndicatorAspect = false;
 static char localIp[32] = "unknown";
 static char clientIp[32] = "";
+
+static bool g_frameMenuVisible = false;
+static int g_frameMenuRow = 0;
+
+// Tiny built-in 3x5 font so the framing menu is readable without SDL_ttf.
+static uint16_t tinyGlyph(char c)
+{
+    static const uint16_t glyphs[26] = {
+        0b010101111101101, 0b110101110101110, 0b011100100100011, 0b110101101101110,
+        0b111100110100111, 0b111100110100100, 0b011100101101011, 0b101101111101101,
+        0b111010010010111, 0b001001001101010, 0b101101110101101, 0b100100100100111,
+        0b101111111101101, 0b110101101101101, 0b010101101101010, 0b110101110100100,
+        0b010101101111011, 0b110101110101101, 0b011100010001110, 0b111010010010010,
+        0b101101101101111, 0b101101101101010, 0b101101111111101, 0b101101010101101,
+        0b101101010010010, 0b111001010100111
+    };
+    if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+    return (c >= 'A' && c <= 'Z') ? glyphs[c - 'A'] : 0;
+}
+static void drawTinyText(const char* s, int x, int y, int scale, uint8_t r=255, uint8_t g=255, uint8_t b=255)
+{
+    SDL_SetRenderDrawColor(renderer, r, g, b, 255);
+    for (; *s; ++s, x += 4 * scale)
+    {
+        uint16_t bits = tinyGlyph(*s);
+        for (int yy=0; yy<5; ++yy)
+            for (int xx=0; xx<3; ++xx)
+                if (bits & (1u << (14 - (yy*3+xx))))
+                {
+                    SDL_Rect p = { x + xx*scale, y + yy*scale, scale, scale };
+                    SDL_RenderFillRect(renderer, &p);
+                }
+    }
+}
+static void drawFrameMenu()
+{
+    if (!g_frameMenuVisible) return;
+    SDL_Rect panel = { 500, 170, 920, 700 };
+    SDL_SetRenderDrawColor(renderer, 5, 12, 28, 235);
+    SDL_RenderFillRect(renderer, &panel);
+    SDL_SetRenderDrawColor(renderer, 80, 180, 255, 255);
+    SDL_RenderDrawRect(renderer, &panel);
+    drawTinyText("FRAME MENU", 560, 205, 6, 100, 210, 255);
+    drawTinyText("UP DOWN SELECT ROW", 560, 270, 3);
+    drawTinyText("LEFT RIGHT CHANGE", 560, 300, 3);
+    drawTinyText("SQUARE CLOSE", 560, 330, 3);
+    const char* labels[4] = { "WIDTH", "ASPECT", "SMOOTH", "CROP" };
+    static const char* widths[7] = { "1.0", "1.25", "1.5", "1.75", "2.0", "2.5", "3.0" };
+    static const char* aspects[7] = { "ORIGINAL", "16:9", "2.00:1", "2.20:1", "2.35:1", "2.40:1", "2.55:1" };
+    for (int i=0; i<4; ++i)
+    {
+        SDL_Rect row = { 540, 390 + i*105, 840, 82 };
+        if (i == g_frameMenuRow)
+        {
+            SDL_SetRenderDrawColor(renderer, 25, 80, 130, 255);
+            SDL_RenderFillRect(renderer, &row);
+            SDL_SetRenderDrawColor(renderer, 100, 210, 255, 255);
+        }
+        else SDL_SetRenderDrawColor(renderer, 75, 90, 110, 255);
+        SDL_RenderDrawRect(renderer, &row);
+        drawTinyText(labels[i], 570, 414 + i*105, 5, i == g_frameMenuRow ? 255 : 190, 255, 255);
+        if (i == 0) drawTinyText(widths[(int)g_widthScaleStep], 1080, 414 + i*105, 5);
+        else if (i == 1) drawTinyText(aspects[(int)g_aspectMode], 1080, 414 + i*105, 4);
+        else if (i == 2) drawTinyText(g_smoothScale ? "ON" : "OFF", 1080, 414 + i*105, 5);
+        else
+        {
+            char crop[12];
+            snprintf(crop, sizeof(crop), "%d", (int)g_cropOffsetStep);
+            drawTinyText(crop, 1080, 414 + i*105, 5);
+        }
+    }
+}
+
 
 static const int CARD_CX[3] = { 584, 960, 1336 };
 #define CARD_TOP 429
@@ -1078,49 +1149,46 @@ int main(int argc, char* args[])
                 break;
             }
             if (in.tri) optShowFps = !optShowFps;
-            // Square cycles width -> aspect -> smoothing. Left/right changes the selected control.
-            if (in.opt && g_androidMode)
+            // Square opens/closes a persistent framing menu; while open, arrows navigate and edit.
+            if (in.opt && g_androidMode) g_frameMenuVisible = !g_frameMenuVisible;
+            if (g_androidMode && g_frameMenuVisible)
             {
-                g_controlMode = (g_controlMode + 1) % 3;
-                g_scaleIndicatorAspect = (g_controlMode == 1);
-                g_scaleIndicatorUntil = now + 6000;
+                if (in.up) g_frameMenuRow = (g_frameMenuRow + 3) % 4;
+                if (in.down) g_frameMenuRow = (g_frameMenuRow + 1) % 4;
+                if (in.left || in.right)
+                {
+                    int delta = in.right ? 1 : -1;
+                    if (g_frameMenuRow == 0)
+                    {
+                        int step = (int)g_widthScaleStep + delta;
+                        if (step < 0) step = 6;
+                        if (step > 6) step = 0;
+                        g_widthScaleStep = step;
+                        g_geomValid = false;
+                    }
+                    else if (g_frameMenuRow == 1)
+                    {
+                        int mode = (int)g_aspectMode + delta;
+                        if (mode < 0) mode = 6;
+                        if (mode > 6) mode = 0;
+                        g_aspectMode = mode;
+                    }
+                    else if (g_frameMenuRow == 2) g_smoothScale = !g_smoothScale;
+                    else
+                    {
+                        int off = (int)g_cropOffsetStep + delta;
+                        if (off < -10) off = -10;
+                        if (off > 10) off = 10;
+                        g_cropOffsetStep = off;
+                    }
+                }
             }
-            if ((in.left || in.right) && g_androidMode)
-            {
-                int delta = in.right ? 1 : -1;
-                if (g_controlMode == 1)
-                {
-                    int mode = (int)g_aspectMode + delta;
-                    if (mode < 0) mode = 6;
-                    if (mode > 6) mode = 0;
-                    g_aspectMode = mode;
-                    g_scaleIndicatorAspect = true;
-                }
-                else if (g_controlMode == 2)
-                {
-                    g_smoothScale = !g_smoothScale;
-                    g_scaleIndicatorAspect = false;
-                }
-                else
-                {
-                    int step = (int)g_widthScaleStep + delta;
-                    if (step < 0) step = 6;
-                    if (step > 6) step = 0;
-                    g_widthScaleStep = step;
-                    g_geomValid = false;
-                    g_scaleIndicatorAspect = false;
-                }
-                g_scaleIndicatorUntil = now + 6000;
-            }
-            // Up/down shifts the cinematic crop window without changing its aspect ratio.
-            if (g_androidMode && g_aspectMode > 0 && (in.up || in.down))
+            else if (g_androidMode && g_aspectMode > 0 && (in.up || in.down))
             {
                 int off = (int)g_cropOffsetStep + (in.down ? 1 : -1);
                 if (off < -10) off = -10;
                 if (off > 10) off = 10;
                 g_cropOffsetStep = off;
-                g_scaleIndicatorAspect = true;
-                g_scaleIndicatorUntil = now + 6000;
             }
 
             bool got = false;
@@ -1184,6 +1252,8 @@ int main(int argc, char* args[])
                 else SDL_RenderCopy(renderer, tex, NULL, NULL);
             }
 
+            if (g_androidMode && g_frameMenuVisible) drawFrameMenu();
+
             if (optShowFps)
             {
                 if (now - lastFpsTick >= 1000)
@@ -1197,8 +1267,7 @@ int main(int argc, char* args[])
                 drawImg(iFpsBg, 24, 24);
                 drawDigits(t, 24 + 84, 24 + 9, 0.62f);
             }
-            if (g_androidMode && (int32_t)(g_scaleIndicatorUntil - now) > 0)
-            {
+            if (g_androidMode && (int32_t)(g_scaleIndicatorUntil - now) > 0)            {
                 static const char* scaleText[7] = { "1.0", "1.25", "1.5", "1.75", "2.0", "2.5", "3.0" };
                 static const char* aspectText[7] = { "ORG", "16:9", "2.00", "2.20", "2.35", "2.40", "2.55" };
                 drawImg(iFpsBg, FRAME_WIDTH - 390, 24);
