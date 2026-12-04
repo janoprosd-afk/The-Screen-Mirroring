@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature/iptv-framing-controls
+      - feature/v1.5-visible-framing-controls
 
 permissions:
   contents: read
