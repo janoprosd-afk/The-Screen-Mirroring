@@ -1083,7 +1083,7 @@ int main(int argc, char* args[])
             {
                 g_controlMode = (g_controlMode + 1) % 3;
                 g_scaleIndicatorAspect = (g_controlMode == 1);
-                g_scaleIndicatorUntil = now + 2200;
+                g_scaleIndicatorUntil = now + 6000;
             }
             if ((in.left || in.right) && g_androidMode)
             {
@@ -1110,7 +1110,7 @@ int main(int argc, char* args[])
                     g_geomValid = false;
                     g_scaleIndicatorAspect = false;
                 }
-                g_scaleIndicatorUntil = now + 2200;
+                g_scaleIndicatorUntil = now + 6000;
             }
             // Up/down shifts the cinematic crop window without changing its aspect ratio.
             if (g_androidMode && g_aspectMode > 0 && (in.up || in.down))
@@ -1120,7 +1120,7 @@ int main(int argc, char* args[])
                 if (off > 10) off = 10;
                 g_cropOffsetStep = off;
                 g_scaleIndicatorAspect = true;
-                g_scaleIndicatorUntil = now + 2200;
+                g_scaleIndicatorUntil = now + 6000;
             }
 
             bool got = false;
